@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Stable Horde Image Generator</title>
+  <style>
+    body { font-family: Arial, sans-serif; background: #f4f4f4; padding: 20px; }
+    .container { max-width: 600px; margin: auto; background: white; padding: 20px; border-radius: 8px; }
+    textarea, button { width: 100%; margin: 10px 0; padding: 10px; font-size: 16px; }
+    img { max-width: 100%; margin-top: 20px; border-radius: 8px; }
+    .loading { color: gray; margin-top: 10px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>AI Image Generator (Stable Horde)</h1>
+    <textarea id="prompt" rows="3" placeholder="Enter your image prompt..."></textarea>
+    <button onclick="generateImage()">Generate Image</button>
+    <div id="status" class="loading"></div>
+    <img id="output" />
+  </div>
+
+  <script>
+    async function generateImage() {
+      const prompt = document.getElementById("prompt").value;
+      if (!prompt) {
+        alert("Please enter a prompt!");
+        return;
+      }
+
+      document.getElementById("status").textContent = "Starting generation...";
+      document.getElementById("output").src = "";
+
+      // Step 1: Request generation
+      const genRes = await fetch("https://stablehorde.net/api/v2/generate/async", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "apikey": "NHvcpLp8ki_bgUqK5EIiyA" }, // anonymous
+        // headers: { "Content-Type": "application/json", "apikey": "0000000000" }, // anonymous
+        body: JSON.stringify({
+          prompt: prompt,
+          params: { width: 512, height: 512, steps: 20 },
+          nsfw: false
+        })
+      });
+
+      const genData = await genRes.json();
+      if (!genData.id) {
+        document.getElementById("status").textContent = "Error: Could not start generation.";
+        return;
+      }
+
+      const id = genData.id;
+      document.getElementById("status").textContent = "Generating... please wait 15-30s";
+
+      // Step 2: Poll until ready
+      let imageUrl = null;
+      for (let i = 0; i < 20; i++) { // up to ~60s
+        await new Promise(r => setTimeout(r, 3000));
+        const checkRes = await fetch(`https://stablehorde.net/api/v2/generate/status/${id}`);
+        const checkData = await checkRes.json();
+
+        if (checkData.done && checkData.generations && checkData.generations.length > 0) {
+          imageUrl = checkData.generations[0].img;
+          break;
+        }
+      }
+
+      if (imageUrl) {
+        document.getElementById("status").textContent = "Done!";
+        document.getElementById("output").src = imageUrl;
+      } else {
+        document.getElementById("status").textContent = "Generation timed out.";
+      }
+    }
+  </script>
+</body>
+</html>
